@@ -71,26 +71,29 @@ export default function Home() {
         setAnalysisResult(null);
     }
 
-    const canvas = document.createElement('canvas');
-    canvas.width = videoRef.current.videoWidth;
-    canvas.height = videoRef.current.videoHeight;
-    const ctx = canvas.getContext('2d');
-    ctx?.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-    const imageDataUri = canvas.toDataURL('image/jpeg');
-
     try {
+      // Speak first, then analyze
       const dialogText = await generateDialog();
       const audioData = await textToSpeech(dialogText.dialog);
       
       if (audioRef.current && audioData) {
         audioRef.current.src = audioData;
-        audioRef.current.play().catch(e => console.error("Audio play failed:", e));
+        await audioRef.current.play().catch(e => console.error("Audio play failed:", e));
       }
       
+      // Capture image after speaking
+      const canvas = document.createElement('canvas');
+      canvas.width = videoRef.current.videoWidth;
+      canvas.height = videoRef.current.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx?.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+      const imageDataUri = canvas.toDataURL('image/jpeg');
+
       const result = await analyzeWellbeing({
         photoDataUri: imageDataUri,
       });
       setAnalysisResult(result);
+
     } catch (error) {
       console.error('Analysis failed:', error);
       toast({
