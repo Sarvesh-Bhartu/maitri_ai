@@ -5,23 +5,12 @@
  */
 
 import { ai } from '@/ai/genkit';
-import { z } from 'genkit';
-
-const EmotionAnalysisInputSchema = z.object({
-  photoDataUri: z
-    .string()
-    .describe(
-      "A photo of a person, as a data URI that must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'."
-    ),
-});
-export type EmotionAnalysisInput = z.infer<typeof EmotionAnalysisInputSchema>;
-
-const EmotionAnalysisOutputSchema = z.object({
-  emotionalState: z.string().describe('A concise description of the detected primary emotion (e.g., "Stressed", "Happy", "Fatigued", "Calm").'),
-  emotionalStateReasoning: z.string().describe('A brief, one-sentence explanation for why the emotional state was detected, based on facial cues.'),
-  isNegative: z.boolean().describe('Whether the detected emotional state is considered negative (e.g., stress, sadness, anger, fatigue).'),
-});
-export type EmotionAnalysisOutput = z.infer<typeof EmotionAnalysisOutputSchema>;
+import {
+  EmotionAnalysisInput,
+  EmotionAnalysisInputSchema,
+  EmotionAnalysisOutput,
+  EmotionAnalysisOutputSchema,
+} from './types';
 
 export async function analyzeEmotions(input: EmotionAnalysisInput): Promise<EmotionAnalysisOutput> {
   return emotionAnalysisFlow(input);

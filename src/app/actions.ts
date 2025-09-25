@@ -1,7 +1,10 @@
 'use server';
-import { analyzePosture, PostureAnalysisInput } from '@/ai/flows/posture-analysis';
-import { analyzeEmotions, EmotionAnalysisInput } from '@/ai/flows/emotion-analysis';
-import { generateReport, ReportInput } from '@/ai/flows/report-flow';
+import { PostureAnalysisInput } from '@/ai/flows/types';
+import { EmotionAnalysisInput } from '@/ai/flows/types';
+import { ReportInput } from '@/ai/flows/types';
+import { analyzePosture } from '@/ai/flows/posture-analysis';
+import { analyzeEmotions } from '@/ai/flows/emotion-analysis';
+import { generateReport } from '@/ai/flows/report-flow';
 
 export interface AnalysisInput {
   photoDataUri: string;

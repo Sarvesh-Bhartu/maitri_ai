@@ -5,15 +5,20 @@ import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Video, AlertTriangle, Smile, Frown, Bot, FileText, Play, Pause, Power } from 'lucide-react';
+import { Video, AlertTriangle, Smile, Frown, Bot, FileText, Play, Pause, Power, Mic, MicOff } from 'lucide-react';
 import Header from '@/components/layout/header';
 import { analyzeWellbeing, AnalysisResponse } from './actions';
 import { Skeleton } from '@/components/ui/skeleton';
 import { generateDialog } from '@/ai/flows/dialog-flow';
 import { textToSpeech } from '@/ai/flows/tts-flow';
+import { speechToText } from '@/ai/flows/stt-flow';
+import { runSupportDialog } from '@/ai/flows/support-dialog-flow';
+import { SupportDialogInput } from '@/ai/flows/types';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { cn } from '@/lib/utils';
 
 const ANALYSIS_INTERVAL = 3 * 60 * 1000; // 3 minutes
-const ANALYSIS_DURATION = 1 * 60 * 1000; // 1 minute
 
 export default function Home() {
   const { toast } = useToast();
@@ -22,12 +27,20 @@ export default function Home() {
   const [hasPermissions, setHasPermissions] = useState(false);
   const [isAutoAnalysisRunning, setIsAutoAnalysisRunning] = useState(false);
   const [isSessionStarted, setIsSessionStarted] = useState(false);
+  
+  // Support Dialog State
+  const [isSupportDialogOpen, setIsSupportDialogOpen] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [isAssistantSpeaking, setIsAssistantSpeaking] = useState(false);
+  const [conversation, setConversation] = useState<{ speaker: 'user' | 'assistant'; text: string }[]>([]);
+  const conversationHistoryRef = useRef<string[]>([]);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const analysisIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const analysisTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
 
   useEffect(() => {
     const getPermissions = async () => {
@@ -60,28 +73,33 @@ export default function Home() {
         streamRef.current.getTracks().forEach(track => track.stop());
       }
       if (analysisIntervalRef.current) clearInterval(analysisIntervalRef.current);
-      if (analysisTimeoutRef.current) clearTimeout(analysisTimeoutRef.current);
     };
   }, [toast]);
+  
+  const speak = useCallback(async (text: string) => {
+    if (!text) return;
+    setIsAssistantSpeaking(true);
+    const audioData = await textToSpeech(text);
+    if (audioRef.current && audioData) {
+      audioRef.current.src = audioData;
+      await audioRef.current.play().catch(e => console.error("Audio play failed:", e));
+      audioRef.current.onended = () => setIsAssistantSpeaking(false);
+    } else {
+      setIsAssistantSpeaking(false);
+    }
+  }, []);
 
   const handleAnalysis = useCallback(async (isManual: boolean = false) => {
     if (!videoRef.current || isLoading) return;
     setIsLoading(true);
     if(isManual) {
-        setAnalysisResult(null);
+      setAnalysisResult(null);
     }
 
     try {
-      // Speak first, then analyze
       const dialogText = await generateDialog();
-      const audioData = await textToSpeech(dialogText.dialog);
+      await speak(dialogText.dialog);
       
-      if (audioRef.current && audioData) {
-        audioRef.current.src = audioData;
-        await audioRef.current.play().catch(e => console.error("Audio play failed:", e));
-      }
-      
-      // Capture image after speaking
       const canvas = document.createElement('canvas');
       canvas.width = videoRef.current.videoWidth;
       canvas.height = videoRef.current.videoHeight;
@@ -94,6 +112,17 @@ export default function Home() {
       });
       setAnalysisResult(result);
 
+      if (result.isNegative || result.isCritical) {
+        setTimeout(() => {
+          setIsSupportDialogOpen(true);
+          conversationHistoryRef.current = [];
+          setConversation([]);
+          const initialPrompt = "Hello, I've noticed you might be feeling down or stressed. I'm here to talk if you'd like. How are you feeling right now?";
+          setConversation(prev => [...prev, { speaker: 'assistant', text: initialPrompt }]);
+          speak(initialPrompt);
+        }, 2000);
+      }
+
     } catch (error) {
       console.error('Analysis failed:', error);
       toast({
@@ -104,7 +133,7 @@ export default function Home() {
     } finally {
       setIsLoading(false);
     }
-  }, [isLoading, toast]);
+  }, [isLoading, toast, speak]);
   
   const runManualAnalysis = () => {
     handleAnalysis(true);
@@ -113,14 +142,7 @@ export default function Home() {
   const startAutoAnalysis = useCallback(() => {
     setIsAutoAnalysisRunning(true);
     handleAnalysis(false); 
-
-    analysisIntervalRef.current = setInterval(() => {
-      handleAnalysis(false);
-      analysisTimeoutRef.current = setTimeout(() => {
-        // This is a placeholder for "stopping" analysis.
-        // In a real scenario, you might stop recording or processing.
-      }, ANALYSIS_DURATION);
-    }, ANALYSIS_INTERVAL);
+    analysisIntervalRef.current = setInterval(() => handleAnalysis(false), ANALYSIS_INTERVAL);
   }, [handleAnalysis]);
 
   const stopAutoAnalysis = () => {
@@ -129,17 +151,60 @@ export default function Home() {
       clearInterval(analysisIntervalRef.current);
       analysisIntervalRef.current = null;
     }
-    if (analysisTimeoutRef.current) {
-      clearTimeout(analysisTimeoutRef.current);
-      analysisTimeoutRef.current = null;
-    }
   };
 
   const handleStartSession = () => {
     setIsSessionStarted(true);
-    // Play a short, silent audio clip to unlock audio playback
     if (audioRef.current) {
       audioRef.current.play().catch(e => console.error("Audio context unlock failed:", e));
+    }
+  };
+
+  // Support Dialog Mic Handling
+  const startListening = () => {
+    if (streamRef.current && !isListening && !isAssistantSpeaking) {
+      mediaRecorderRef.current = new MediaRecorder(streamRef.current);
+      mediaRecorderRef.current.ondataavailable = (event) => {
+        audioChunksRef.current.push(event.data);
+      };
+      mediaRecorderRef.current.onstop = async () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.readAsDataURL(audioBlob);
+        reader.onloadend = async () => {
+          const base64Audio = reader.result as string;
+          audioChunksRef.current = [];
+          try {
+            const { text } = await speechToText({ audioDataUri: base64Audio });
+            if (text) {
+              setConversation(prev => [...prev, { speaker: 'user', text }]);
+              conversationHistoryRef.current.push(`User: ${text}`);
+
+              const dialogInput: SupportDialogInput = {
+                userInput: text,
+                history: conversationHistoryRef.current.join('\n'),
+              };
+              const { response } = await runSupportDialog(dialogInput);
+              setConversation(prev => [...prev, { speaker: 'assistant', text: response }]);
+              conversationHistoryRef.current.push(`Assistant: ${response}`);
+              await speak(response);
+            }
+          } catch (error) {
+            console.error("STT or Dialog flow failed:", error);
+            toast({ variant: "destructive", title: "Could not process audio." });
+          }
+        };
+      };
+      audioChunksRef.current = [];
+      mediaRecorderRef.current.start();
+      setIsListening(true);
+    }
+  };
+
+  const stopListening = () => {
+    if (mediaRecorderRef.current && isListening) {
+      mediaRecorderRef.current.stop();
+      setIsListening(false);
     }
   };
   
@@ -168,6 +233,7 @@ export default function Home() {
                 {!hasPermissions && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center">
                       <Alert variant="destructive">
+                        <AlertTriangle className="h-4 w-4" />
                         <AlertTitle>Permissions Required</AlertTitle>
                         <AlertDescription>
                             Please allow camera and microphone access.
@@ -267,6 +333,41 @@ export default function Home() {
             )}
           </CardContent>
         </Card>
+
+        <Dialog open={isSupportDialogOpen} onOpenChange={setIsSupportDialogOpen}>
+          <DialogContent className="sm:max-w-[425px] md:max-w-[600px]">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2"><Bot /> Support Dialog</DialogTitle>
+              <DialogDescription>
+                A friendly companion to talk about how you're feeling.
+              </DialogDescription>
+            </DialogHeader>
+            <ScrollArea className="h-[400px] w-full rounded-md border p-4 space-y-4">
+               {conversation.map((entry, index) => (
+                <div key={index} className={cn("flex items-end gap-2", entry.speaker === 'user' ? 'justify-end' : 'justify-start')}>
+                  {entry.speaker === 'assistant' && <Bot className="h-6 w-6 shrink-0" />}
+                  <div className={cn("max-w-[75%] rounded-lg p-3 text-sm", entry.speaker === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted')}>
+                    <p>{entry.text}</p>
+                  </div>
+                </div>
+              ))}
+              {isListening && <p className="text-sm text-center text-muted-foreground animate-pulse">Listening...</p>}
+              {isAssistantSpeaking && <p className="text-sm text-center text-muted-foreground animate-pulse">Assistant is speaking...</p>}
+            </ScrollArea>
+            <DialogFooter>
+              <Button 
+                onClick={isListening ? stopListening : startListening}
+                disabled={isAssistantSpeaking}
+                size="lg" 
+                className={cn("w-full", isListening && "bg-destructive hover:bg-destructive/90")}
+              >
+                {isListening ? <MicOff className="mr-2" /> : <Mic className="mr-2" />}
+                {isListening ? 'Stop Listening' : 'Press to Speak'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
       </div>
     </main>
   );

@@ -4,12 +4,7 @@
  */
 
 import { ai } from '@/ai/genkit';
-import { z } from 'genkit';
-
-const DialogOutputSchema = z.object({
-  dialog: z.string().describe('A short, friendly prompt to ask the user how they are feeling. Keep it to one sentence.'),
-});
-export type DialogOutput = z.infer<typeof DialogOutputSchema>;
+import { DialogOutput, DialogOutputSchema } from './types';
 
 export async function generateDialog(): Promise<DialogOutput> {
   return dialogFlow();
