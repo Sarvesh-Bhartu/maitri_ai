@@ -63,10 +63,12 @@ export default function Home() {
     };
   }, [toast]);
 
-  const handleAnalysis = useCallback(async () => {
+  const handleAnalysis = useCallback(async (isManual: boolean = false) => {
     if (!videoRef.current || isLoading) return;
     setIsLoading(true);
-    setAnalysisResult(null);
+    if(isManual) {
+        setAnalysisResult(null);
+    }
 
     const canvas = document.createElement('canvas');
     canvas.width = videoRef.current.videoWidth;
@@ -76,13 +78,15 @@ export default function Home() {
     const imageDataUri = canvas.toDataURL('image/jpeg');
 
     try {
-      // AI Assistant Dialog
-      const dialogText = await generateDialog();
-      const audioData = await textToSpeech(dialogText.dialog);
-      
-      if (audioRef.current) {
-        audioRef.current.src = audioData;
-        audioRef.current.play();
+      // AI Assistant Dialog only for manual analysis to reduce API calls
+      if (isManual) {
+        const dialogText = await generateDialog();
+        const audioData = await textToSpeech(dialogText.dialog);
+        
+        if (audioRef.current && audioData) {
+          audioRef.current.src = audioData;
+          audioRef.current.play();
+        }
       }
 
       const result = await analyzeWellbeing({
@@ -100,13 +104,17 @@ export default function Home() {
       setIsLoading(false);
     }
   }, [isLoading, toast]);
+  
+  const runManualAnalysis = () => {
+    handleAnalysis(true);
+  };
 
   const startAutoAnalysis = useCallback(() => {
     setIsAutoAnalysisRunning(true);
-    handleAnalysis(); 
+    handleAnalysis(false); 
 
     analysisIntervalRef.current = setInterval(() => {
-      handleAnalysis();
+      handleAnalysis(false);
       analysisTimeoutRef.current = setTimeout(() => {
         // This is a placeholder for "stopping" analysis.
         // In a real scenario, you might stop recording or processing.
@@ -160,7 +168,7 @@ export default function Home() {
                 )}
               </div>
               <div className="flex flex-col gap-4 justify-center">
-                <Button onClick={handleAnalysis} disabled={isLoading || !hasPermissions || isAutoAnalysisRunning}>
+                <Button onClick={runManualAnalysis} disabled={isLoading || !hasPermissions || isAutoAnalysisRunning}>
                   <Video className="mr-2" />
                   {isLoading ? 'Analyzing...' : 'Run Manual Analysis'}
                 </Button>
@@ -196,7 +204,7 @@ export default function Home() {
                 <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="border-b md:border-b-0 md:border-r md:pr-4 pb-2 md:pb-0">
                     <p className="text-sm text-muted-foreground">Detected State</p>
-                    {isLoading ? (
+                    {isLoading && !analysisResult ? (
                         <Skeleton className="h-6 w-1/2 mt-1" />
                     ) : (
                       <p className="text-lg font-semibold">{analysisResult?.emotionalState ?? 'Awaiting analysis...'}</p>
@@ -207,7 +215,7 @@ export default function Home() {
                   </div>
                     <div>
                     <p className="text-sm text-muted-foreground">Detected Posture</p>
-                    {isLoading ? (
+                    {isLoading && !analysisResult ? (
                         <Skeleton className="h-6 w-1/2 mt-1" />
                     ) : (
                       <p className="text-lg font-semibold">{analysisResult?.posture ?? 'Awaiting analysis...'}</p>
