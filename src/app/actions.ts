@@ -1,11 +1,10 @@
 'use server';
 import { analyzePosture, PostureAnalysisInput } from '@/ai/flows/posture-analysis';
 import { analyzeEmotions, EmotionAnalysisInput } from '@/ai/flows/emotion-analysis';
+import { generateReport, ReportInput } from '@/ai/flows/report-flow';
 
 export interface AnalysisInput {
   photoDataUri: string;
-  // In a real app, you'd pass audio data URI as well
-  // audioDataUri: string;
 }
 
 export interface AnalysisResponse {
@@ -16,11 +15,10 @@ export interface AnalysisResponse {
   isNegative: boolean;
   isCritical: boolean;
   actions: string[];
+  report: string;
 }
 
-// This function simulates the "Fusion Layer" and decision logic from the flowchart.
 export async function analyzeWellbeing(input: AnalysisInput): Promise<AnalysisResponse> {
-  // 1. Parallel Analysis
   const [emotionResult, postureResult] = await Promise.all([
     analyzeEmotions(input as EmotionAnalysisInput),
     analyzePosture(input as PostureAnalysisInput),
@@ -29,16 +27,12 @@ export async function analyzeWellbeing(input: AnalysisInput): Promise<AnalysisRe
   const { emotionalState, isNegative, emotionalStateReasoning } = emotionResult;
   const { posture, isCriticalPosture, postureReasoning } = postureResult;
 
-  // 2. Decision Logic
   let isCritical = false;
   let actions: string[] = [];
 
-  if (isNegative) {
-    // Determine if the negative state is critical.
-    // For this simulation, we'll consider a critical posture as the trigger.
-    if (isCriticalPosture) {
+  if (isNegative || isCriticalPosture) {
+     if (isCriticalPosture) {
       isCritical = true;
-      // Critical Event Actions
       actions = [
         'Initiating Support Dialog...',
         'Encrypting report for transmission...',
@@ -47,7 +41,6 @@ export async function analyzeWellbeing(input: AnalysisInput): Promise<AnalysisRe
         'Continuing monitoring.',
       ];
     } else {
-      // Non-Critical Actions
       actions = [
         'Initiating Support Dialog...',
         'Logging event for review...',
@@ -56,9 +49,20 @@ export async function analyzeWellbeing(input: AnalysisInput): Promise<AnalysisRe
       ];
     }
   } else {
-    // Not Negative State
     actions = ['Astronaut state appears stable. Continuing monitoring.'];
   }
+  
+  const reportInput: ReportInput = {
+    emotionalState,
+    emotionalStateReasoning,
+    posture,
+    postureReasoning,
+    isCritical,
+    isNegative,
+    recommendedActions: actions
+  };
+  
+  const reportResult = await generateReport(reportInput);
 
   return {
     emotionalState,
@@ -68,5 +72,6 @@ export async function analyzeWellbeing(input: AnalysisInput): Promise<AnalysisRe
     isNegative,
     isCritical,
     actions,
+    report: reportResult.report,
   };
 }

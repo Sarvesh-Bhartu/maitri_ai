@@ -1,22 +1,32 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Video, Mic, AlertTriangle, Smile, Frown, Bot } from 'lucide-react';
+import { Video, AlertTriangle, Smile, Frown, Bot, FileText, Play, Pause, Volume2 } from 'lucide-react';
 import Header from '@/components/layout/header';
 import { analyzeWellbeing, AnalysisResponse } from './actions';
 import { Skeleton } from '@/components/ui/skeleton';
+import { generateDialog } from '@/ai/flows/dialog-flow';
+import { textToSpeech } from '@/ai/flows/tts-flow';
+
+const ANALYSIS_INTERVAL = 3 * 60 * 1000; // 3 minutes
+const ANALYSIS_DURATION = 1 * 60 * 1000; // 1 minute
 
 export default function Home() {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<AnalysisResponse | null>(null);
   const [hasPermissions, setHasPermissions] = useState(false);
+  const [isAutoAnalysisRunning, setIsAutoAnalysisRunning] = useState(false);
+
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const analysisIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const analysisTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     const getPermissions = async () => {
@@ -48,11 +58,13 @@ export default function Home() {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(track => track.stop());
       }
+      if (analysisIntervalRef.current) clearInterval(analysisIntervalRef.current);
+      if (analysisTimeoutRef.current) clearTimeout(analysisTimeoutRef.current);
     };
   }, [toast]);
 
-  const handleAnalysis = async () => {
-    if (!videoRef.current) return;
+  const handleAnalysis = useCallback(async () => {
+    if (!videoRef.current || isLoading) return;
     setIsLoading(true);
     setAnalysisResult(null);
 
@@ -63,13 +75,18 @@ export default function Home() {
     ctx?.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
     const imageDataUri = canvas.toDataURL('image/jpeg');
 
-    // In a real app, you would also capture audio data here.
-    // For this demo, we'll just pass the video frame.
-
     try {
+      // AI Assistant Dialog
+      const dialogText = await generateDialog();
+      const audioData = await textToSpeech(dialogText.dialog);
+      
+      if (audioRef.current) {
+        audioRef.current.src = audioData;
+        audioRef.current.play();
+      }
+
       const result = await analyzeWellbeing({
         photoDataUri: imageDataUri,
-        // audioDataUri would be passed here in a real scenario
       });
       setAnalysisResult(result);
     } catch (error) {
@@ -82,21 +99,31 @@ export default function Home() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [isLoading, toast]);
 
-  const renderActions = () => {
-    if (!analysisResult) return null;
-    const { actions } = analysisResult;
-    return (
-      <div className="space-y-2">
-        {actions.map((action, index) => (
-          <div key={index} className="flex items-center gap-3 p-2 bg-muted/50 rounded-md">
-            <Bot className="h-5 w-5 text-primary" />
-            <span className="text-sm">{action}</span>
-          </div>
-        ))}
-      </div>
-    );
+  const startAutoAnalysis = useCallback(() => {
+    setIsAutoAnalysisRunning(true);
+    handleAnalysis(); 
+
+    analysisIntervalRef.current = setInterval(() => {
+      handleAnalysis();
+      analysisTimeoutRef.current = setTimeout(() => {
+        // This is a placeholder for "stopping" analysis.
+        // In a real scenario, you might stop recording or processing.
+      }, ANALYSIS_DURATION);
+    }, ANALYSIS_INTERVAL);
+  }, [handleAnalysis]);
+
+  const stopAutoAnalysis = () => {
+    setIsAutoAnalysisRunning(false);
+    if (analysisIntervalRef.current) {
+      clearInterval(analysisIntervalRef.current);
+      analysisIntervalRef.current = null;
+    }
+    if (analysisTimeoutRef.current) {
+      clearTimeout(analysisTimeoutRef.current);
+      analysisTimeoutRef.current = null;
+    }
   };
   
   const getStatusIcon = () => {
@@ -110,87 +137,114 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-background font-body">
       <Header />
-      <div className="container mx-auto px-4 py-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+      <div className="container mx-auto px-4 py-8 flex flex-col gap-8">
           
-          <div className="lg:col-span-1 flex flex-col gap-8">
-            <Card className="shadow-lg">
-              <CardHeader>
-                <CardTitle>Live Input</CardTitle>
-                <CardDescription>Real-time audio and video monitoring.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-muted">
-                  <video ref={videoRef} className="w-full h-full object-cover" autoPlay muted playsInline />
-                  {!hasPermissions && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center">
-                       <Alert variant="destructive">
-                          <AlertTitle>Permissions Required</AlertTitle>
-                          <AlertDescription>
-                              Please allow camera and microphone access.
-                          </AlertDescription>
-                      </Alert>
-                    </div>
-                  )}
-                </div>
-                <Button onClick={handleAnalysis} disabled={isLoading || !hasPermissions} className="w-full mt-4">
+        <Card className="shadow-lg">
+          <CardHeader>
+            <CardTitle>Live Input &amp; Control</CardTitle>
+            <CardDescription>Real-time monitoring and analysis controls.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="md:col-span-2 relative aspect-video w-full overflow-hidden rounded-xl bg-muted">
+                <video ref={videoRef} className="w-full h-full object-cover" autoPlay muted playsInline />
+                {!hasPermissions && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center">
+                      <Alert variant="destructive">
+                        <AlertTitle>Permissions Required</AlertTitle>
+                        <AlertDescription>
+                            Please allow camera and microphone access.
+                        </AlertDescription>
+                    </Alert>
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-col gap-4 justify-center">
+                <Button onClick={handleAnalysis} disabled={isLoading || !hasPermissions || isAutoAnalysisRunning}>
                   <Video className="mr-2" />
-                  {isLoading ? 'Analyzing...' : 'Run Analysis'}
+                  {isLoading ? 'Analyzing...' : 'Run Manual Analysis'}
                 </Button>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="lg:col-span-2 flex flex-col gap-8">
-            <Card className="shadow-md">
-              <CardHeader>
-                <CardTitle>Analysis Results</CardTitle>
-                <CardDescription>Outcome of the AI-powered wellbeing analysis.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                 <div className="flex items-start gap-4 p-4 rounded-lg bg-card border">
-                   {getStatusIcon()}
-                    <div className="flex-1 space-y-2">
-                      <div className="border-b pb-2">
-                        <p className="text-sm text-muted-foreground">Detected State</p>
-                        {isLoading ? (
-                           <Skeleton className="h-6 w-1/2 mt-1" />
-                        ) : (
-                          <p className="text-lg font-semibold">{analysisResult?.emotionalState ?? 'Awaiting analysis...'}</p>
-                        )}
-                         {analysisResult && (
-                           <p className="text-xs text-muted-foreground italic">Reasoning: {analysisResult.emotionalStateReasoning}</p>
-                         )}
-                      </div>
-                       <div>
-                        <p className="text-sm text-muted-foreground">Detected Posture</p>
-                        {isLoading ? (
-                           <Skeleton className="h-6 w-1/2 mt-1" />
-                        ) : (
-                          <p className="text-lg font-semibold">{analysisResult?.posture ?? 'Awaiting analysis...'}</p>
-                        )}
-                        {analysisResult && (
-                           <p className="text-xs text-muted-foreground italic">Reasoning: {analysisResult.postureReasoning}</p>
-                         )}
-                      </div>
-                    </div>
+                {isAutoAnalysisRunning ? (
+                  <Button onClick={stopAutoAnalysis} variant="outline">
+                    <Pause className="mr-2" />
+                    Stop Automated Analysis
+                  </Button>
+                ) : (
+                  <Button onClick={startAutoAnalysis} variant="outline" disabled={!hasPermissions}>
+                    <Play className="mr-2" />
+                    Start Automated Analysis
+                  </Button>
+                )}
+                 <div className="flex items-center gap-2 text-sm text-muted-foreground p-2 bg-muted/50 rounded-md">
+                    <Volume2 className="h-5 w-5 text-primary" />
+                    <span>AI Assistant audio will play here.</span>
                  </div>
-                <div>
-                  <h3 className="font-semibold mb-2">Recommended Actions</h3>
-                  {isLoading && !analysisResult ? (
-                    <div className="space-y-2">
-                        <Skeleton className="h-8 w-full" />
-                        <Skeleton className="h-8 w-4/5" />
-                    </div>
-                  ) : analysisResult ? renderActions() : (
-                    <p className="text-sm text-muted-foreground">Run an analysis to see recommended actions.</p>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+                 <audio ref={audioRef} className="hidden" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
-        </div>
+        <Card className="shadow-md">
+          <CardHeader>
+            <CardTitle>Analysis Results</CardTitle>
+            <CardDescription>Immediate outcome of the AI-powered wellbeing analysis.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+              <div className="flex items-start gap-4 p-4 rounded-lg bg-card border">
+                {getStatusIcon()}
+                <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="border-b md:border-b-0 md:border-r md:pr-4 pb-2 md:pb-0">
+                    <p className="text-sm text-muted-foreground">Detected State</p>
+                    {isLoading ? (
+                        <Skeleton className="h-6 w-1/2 mt-1" />
+                    ) : (
+                      <p className="text-lg font-semibold">{analysisResult?.emotionalState ?? 'Awaiting analysis...'}</p>
+                    )}
+                      {analysisResult && (
+                        <p className="text-xs text-muted-foreground italic">Reasoning: {analysisResult.emotionalStateReasoning}</p>
+                      )}
+                  </div>
+                    <div>
+                    <p className="text-sm text-muted-foreground">Detected Posture</p>
+                    {isLoading ? (
+                        <Skeleton className="h-6 w-1/2 mt-1" />
+                    ) : (
+                      <p className="text-lg font-semibold">{analysisResult?.posture ?? 'Awaiting analysis...'}</p>
+                    )}
+                    {analysisResult && (
+                        <p className="text-xs text-muted-foreground italic">Reasoning: {analysisResult.postureReasoning}</p>
+                      )}
+                  </div>
+                </div>
+              </div>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-md">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <FileText className="h-6 w-6" />
+              Mission Report
+            </CardTitle>
+            <CardDescription>A detailed summary for monitoring and review.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading && !analysisResult ? (
+              <div className="space-y-4">
+                  <Skeleton className="h-4 w-1/4" />
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-3/4" />
+              </div>
+            ) : analysisResult ? (
+              <div className="space-y-4 whitespace-pre-wrap font-mono text-sm p-4 bg-muted/50 rounded-md border">
+                {analysisResult.report}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Run an analysis to generate a report.</p>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </main>
   );
