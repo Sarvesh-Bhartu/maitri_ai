@@ -5,7 +5,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Video, AlertTriangle, Smile, Frown, Bot, FileText, Play, Pause, Volume2 } from 'lucide-react';
+import { Video, AlertTriangle, Smile, Frown, Bot, FileText, Play, Pause } from 'lucide-react';
 import Header from '@/components/layout/header';
 import { analyzeWellbeing, AnalysisResponse } from './actions';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -180,10 +180,6 @@ export default function Home() {
                     Start Automated Analysis
                   </Button>
                 )}
-                 <div className="flex items-center gap-2 text-sm text-muted-foreground p-2 bg-muted/50 rounded-md">
-                    <Volume2 className="h-5 w-5 text-primary" />
-                    <span>AI Assistant audio will play here.</span>
-                 </div>
                  <audio ref={audioRef} className="hidden" />
               </div>
             </div>
