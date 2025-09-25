@@ -1,5 +1,5 @@
 import { config } from 'dotenv';
 config();
 
-import '@/ai/flows/summarize-wellbeing-data.ts';
-import '@/ai/flows/generate-wellbeing-suggestions.ts';
+import '@/ai/flows/emotion-analysis';
+import '@/ai/flows/posture-analysis';

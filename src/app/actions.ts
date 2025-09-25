@@ -1,71 +1,68 @@
 'use server';
+import { analyzePosture, PostureAnalysisInput } from '@/ai/flows/posture-analysis';
+import { analyzeEmotions, EmotionAnalysisInput } from '@/ai/flows/emotion-analysis';
 
-import { generateWellbeingSuggestions } from '@/ai/flows/generate-wellbeing-suggestions';
-import { summarizeWellbeingData } from '@/ai/flows/summarize-wellbeing-data';
-import type { AnalysisResult, Scenario } from '@/lib/types';
+export interface AnalysisInput {
+  photoDataUri: string;
+  // In a real app, you'd pass audio data URI as well
+  // audioDataUri: string;
+}
 
-type ScenarioData = {
+export interface AnalysisResponse {
   emotionalState: string;
-  physicalDiscomfort: string;
-  audioAnalysis: string;
-  videoAnalysis: string;
-};
+  posture: string;
+  isNegative: boolean;
+  isCritical: boolean;
+  actions: string[];
+}
 
-const scenarioMap: Record<Scenario, ScenarioData> = {
-  stress: {
-    emotionalState: 'High Stress & Anxiety',
-    physicalDiscomfort: 'Tense shoulders and clenched jaw',
-    audioAnalysis: 'Voice is tense and high-pitched. Speech is rapid and occasionally stammers.',
-    videoAnalysis: 'Facial expression shows furrowed brow and tight lips. Frequent self-touching gestures like rubbing neck.',
-  },
-  fatigue: {
-    emotionalState: 'Fatigue & Low Energy',
-    physicalDiscomfort: 'Slouched posture, head drooping',
-    audioAnalysis: 'Voice is monotonous and low in volume. Speech is slow with long pauses.',
-    videoAnalysis: 'Eyes are heavy-lidded with dark circles. Yawning observed multiple times. Slow, lethargic movements.',
-  },
-  happy: {
-    emotionalState: 'Happy & Content',
-    physicalDiscomfort: 'Relaxed and upright posture',
-    audioAnalysis: 'Voice tone is warm and varied in pitch. Speech is fluent and at a moderate pace.',
-    videoAnalysis: 'Genuine smile (Duchenne smile) observed, with crinkling around the eyes. Engaged and alert expression.',
-  },
-  calm: {
-    emotionalState: 'Calm & Focused',
-    physicalDiscomfort: 'Neutral, comfortable posture',
-    audioAnalysis: 'Voice is steady and clear. Speech is deliberate and evenly paced.',
-    videoAnalysis: 'Facial expression is neutral and relaxed. Gaze is steady and focused. Minimal fidgeting.',
-  },
-};
+// This function simulates the "Fusion Layer" and decision logic from the flowchart.
+export async function analyzeWellbeing(input: AnalysisInput): Promise<AnalysisResponse> {
+  // 1. Parallel Analysis
+  const [emotionResult, postureResult] = await Promise.all([
+    analyzeEmotions(input as EmotionAnalysisInput),
+    analyzePosture(input as PostureAnalysisInput),
+  ]);
 
-export async function getWellbeingAnalysis(scenario: Scenario): Promise<AnalysisResult | null> {
-  try {
-    const data = scenarioMap[scenario];
-    if (!data) {
-      throw new Error('Invalid scenario selected');
+  const { emotionalState, isNegative } = emotionResult;
+  const { posture, isCriticalPosture } = postureResult;
+
+  // 2. Decision Logic
+  let isCritical = false;
+  let actions: string[] = [];
+
+  if (isNegative) {
+    // Determine if the negative state is critical.
+    // For this simulation, we'll consider a critical posture as the trigger.
+    if (isCriticalPosture) {
+      isCritical = true;
+      // Critical Event Actions
+      actions = [
+        'Initiating Support Dialog...',
+        'Encrypting report for transmission...',
+        'Transmitting report to ground control...',
+        'Logging critical event to secure log...',
+        'Continuing monitoring.',
+      ];
+    } else {
+      // Non-Critical Actions
+      actions = [
+        'Initiating Support Dialog...',
+        'Logging event for review...',
+        'Recommending evidence-based action (e.g., stretching)...',
+        'Continuing monitoring.',
+      ];
     }
-
-    const [summaryResult, suggestionsResult] = await Promise.all([
-      summarizeWellbeingData({
-        emotionalStateDetected: data.emotionalState,
-        physicalDiscomfortDetected: data.physicalDiscomfort,
-        audioAnalysis: data.audioAnalysis,
-        videoAnalysis: data.videoAnalysis,
-      }),
-      generateWellbeingSuggestions({
-        emotionalState: data.emotionalState,
-        physicalDiscomfort: data.physicalDiscomfort,
-      }),
-    ]);
-
-    return {
-      summary: summaryResult.summary,
-      suggestions: suggestionsResult.suggestions,
-      emotionalState: data.emotionalState,
-      physicalDiscomfort: data.physicalDiscomfort,
-    };
-  } catch (error) {
-    console.error('Error in getWellbeingAnalysis:', error);
-    return null;
+  } else {
+    // Not Negative State
+    actions = ['Astronaut state appears stable. Continuing monitoring.'];
   }
+
+  return {
+    emotionalState,
+    posture,
+    isNegative,
+    isCritical,
+    actions,
+  };
 }

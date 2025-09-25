@@ -1,14 +1,3 @@
-export type Scenario = 'calm' | 'stress' | 'fatigue' | 'happy';
-
-export type AnalysisResult = {
-  emotionalState: string;
-  physicalDiscomfort: string;
-  summary: string;
-  suggestions: string[];
-};
-
-export type WellbeingLog = {
-  time: string;
-  state: Scenario;
-  value: number;
-};
+// This file can be removed or repurposed.
+// The core types are now in src/app/actions.ts to co-locate them with the server action.
+export {};
