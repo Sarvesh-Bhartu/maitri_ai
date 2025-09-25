@@ -10,7 +10,9 @@ export interface AnalysisInput {
 
 export interface AnalysisResponse {
   emotionalState: string;
+  emotionalStateReasoning: string;
   posture: string;
+  postureReasoning: string;
   isNegative: boolean;
   isCritical: boolean;
   actions: string[];
@@ -24,8 +26,8 @@ export async function analyzeWellbeing(input: AnalysisInput): Promise<AnalysisRe
     analyzePosture(input as PostureAnalysisInput),
   ]);
 
-  const { emotionalState, isNegative } = emotionResult;
-  const { posture, isCriticalPosture } = postureResult;
+  const { emotionalState, isNegative, emotionalStateReasoning } = emotionResult;
+  const { posture, isCriticalPosture, postureReasoning } = postureResult;
 
   // 2. Decision Logic
   let isCritical = false;
@@ -60,7 +62,9 @@ export async function analyzeWellbeing(input: AnalysisInput): Promise<AnalysisRe
 
   return {
     emotionalState,
+    emotionalStateReasoning,
     posture,
+    postureReasoning,
     isNegative,
     isCritical,
     actions,

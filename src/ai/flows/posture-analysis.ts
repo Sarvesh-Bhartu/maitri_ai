@@ -18,6 +18,7 @@ export type PostureAnalysisInput = z.infer<typeof PostureAnalysisInputSchema>;
 
 const PostureAnalysisOutputSchema = z.object({
   posture: z.string().describe('A concise description of the detected posture (e.g., "Slumped", "Upright and relaxed", "Tense shoulders").'),
+  postureReasoning: z.string().describe('A brief, one-sentence explanation for why the posture was detected, based on physical cues.'),
   isCriticalPosture: z.boolean().describe('Whether the detected posture indicates a critical physical state (e.g., signs of injury, extreme fatigue, or distress).'),
 });
 export type PostureAnalysisOutput = z.infer<typeof PostureAnalysisOutputSchema>;
@@ -33,6 +34,7 @@ const prompt = ai.definePrompt({
   prompt: `You are an expert in ergonomic and physical state analysis.
   
   Analyze the provided photo to determine the person's posture. Describe it concisely.
+  Provide a one-sentence reasoning for your analysis based on physical cues.
   
   Also, determine if the posture is "critical". A critical posture would suggest severe distress, potential injury, or a state requiring immediate attention (e.g., collapsed, holding head in pain, etc.). A non-critical but poor posture might be "slumped" or "tense", but not immediately alarming.
 

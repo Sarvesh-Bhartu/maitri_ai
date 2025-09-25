@@ -148,23 +148,31 @@ export default function Home() {
                 <CardDescription>Outcome of the AI-powered wellbeing analysis.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                 <div className="flex items-center gap-4 p-4 rounded-lg bg-card border">
+                 <div className="flex items-start gap-4 p-4 rounded-lg bg-card border">
                    {getStatusIcon()}
-                    <div className="flex-1">
-                      <p className="text-sm text-muted-foreground">Detected State</p>
-                      {isLoading ? (
-                         <Skeleton className="h-6 w-1/2" />
-                      ) : (
-                        <p className="text-lg font-semibold">{analysisResult?.emotionalState ?? 'Awaiting analysis...'}</p>
-                      )}
-                    </div>
-                     <div className="flex-1">
-                      <p className="text-sm text-muted-foreground">Detected Posture</p>
-                      {isLoading ? (
-                         <Skeleton className="h-6 w-1/2" />
-                      ) : (
-                        <p className="text-lg font-semibold">{analysisResult?.posture ?? 'Awaiting analysis...'}</p>
-                      )}
+                    <div className="flex-1 space-y-2">
+                      <div className="border-b pb-2">
+                        <p className="text-sm text-muted-foreground">Detected State</p>
+                        {isLoading ? (
+                           <Skeleton className="h-6 w-1/2 mt-1" />
+                        ) : (
+                          <p className="text-lg font-semibold">{analysisResult?.emotionalState ?? 'Awaiting analysis...'}</p>
+                        )}
+                         {analysisResult && (
+                           <p className="text-xs text-muted-foreground italic">Reasoning: {analysisResult.emotionalStateReasoning}</p>
+                         )}
+                      </div>
+                       <div>
+                        <p className="text-sm text-muted-foreground">Detected Posture</p>
+                        {isLoading ? (
+                           <Skeleton className="h-6 w-1/2 mt-1" />
+                        ) : (
+                          <p className="text-lg font-semibold">{analysisResult?.posture ?? 'Awaiting analysis...'}</p>
+                        )}
+                        {analysisResult && (
+                           <p className="text-xs text-muted-foreground italic">Reasoning: {analysisResult.postureReasoning}</p>
+                         )}
+                      </div>
                     </div>
                  </div>
                 <div>
