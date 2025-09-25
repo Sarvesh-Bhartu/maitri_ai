@@ -5,7 +5,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Video, AlertTriangle, Smile, Frown, Bot, FileText, Play, Pause } from 'lucide-react';
+import { Video, AlertTriangle, Smile, Frown, Bot, FileText, Play, Pause, Power } from 'lucide-react';
 import Header from '@/components/layout/header';
 import { analyzeWellbeing, AnalysisResponse } from './actions';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -21,6 +21,7 @@ export default function Home() {
   const [analysisResult, setAnalysisResult] = useState<AnalysisResponse | null>(null);
   const [hasPermissions, setHasPermissions] = useState(false);
   const [isAutoAnalysisRunning, setIsAutoAnalysisRunning] = useState(false);
+  const [isSessionStarted, setIsSessionStarted] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -83,7 +84,7 @@ export default function Home() {
       
       if (audioRef.current && audioData) {
         audioRef.current.src = audioData;
-        audioRef.current.play();
+        audioRef.current.play().catch(e => console.error("Audio play failed:", e));
       }
       
       const result = await analyzeWellbeing({
@@ -130,6 +131,14 @@ export default function Home() {
       analysisTimeoutRef.current = null;
     }
   };
+
+  const handleStartSession = () => {
+    setIsSessionStarted(true);
+    // Play a short, silent audio clip to unlock audio playback
+    if (audioRef.current) {
+      audioRef.current.play().catch(e => console.error("Audio context unlock failed:", e));
+    }
+  };
   
   const getStatusIcon = () => {
     if (isLoading) return <Skeleton className="h-10 w-10 rounded-full" />;
@@ -165,20 +174,29 @@ export default function Home() {
                 )}
               </div>
               <div className="flex flex-col gap-4 justify-center">
-                <Button onClick={runManualAnalysis} disabled={isLoading || !hasPermissions || isAutoAnalysisRunning}>
-                  <Video className="mr-2" />
-                  {isLoading ? 'Analyzing...' : 'Run Manual Analysis'}
-                </Button>
-                {isAutoAnalysisRunning ? (
-                  <Button onClick={stopAutoAnalysis} variant="outline">
-                    <Pause className="mr-2" />
-                    Stop Automated Analysis
+                 {!isSessionStarted ? (
+                  <Button onClick={handleStartSession} disabled={!hasPermissions}>
+                    <Power className="mr-2" />
+                    Start Session
                   </Button>
                 ) : (
-                  <Button onClick={startAutoAnalysis} variant="outline" disabled={!hasPermissions}>
-                    <Play className="mr-2" />
-                    Start Automated Analysis
-                  </Button>
+                  <>
+                    <Button onClick={runManualAnalysis} disabled={isLoading || !hasPermissions || isAutoAnalysisRunning}>
+                      <Video className="mr-2" />
+                      {isLoading ? 'Analyzing...' : 'Run Manual Analysis'}
+                    </Button>
+                    {isAutoAnalysisRunning ? (
+                      <Button onClick={stopAutoAnalysis} variant="outline">
+                        <Pause className="mr-2" />
+                        Stop Automated Analysis
+                      </Button>
+                    ) : (
+                      <Button onClick={startAutoAnalysis} variant="outline" disabled={!hasPermissions}>
+                        <Play className="mr-2" />
+                        Start Automated Analysis
+                      </Button>
+                    )}
+                  </>
                 )}
                  <audio ref={audioRef} className="hidden" />
               </div>
