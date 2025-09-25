@@ -78,17 +78,14 @@ export default function Home() {
     const imageDataUri = canvas.toDataURL('image/jpeg');
 
     try {
-      // AI Assistant Dialog only for manual analysis to reduce API calls
-      if (isManual) {
-        const dialogText = await generateDialog();
-        const audioData = await textToSpeech(dialogText.dialog);
-        
-        if (audioRef.current && audioData) {
-          audioRef.current.src = audioData;
-          audioRef.current.play();
-        }
+      const dialogText = await generateDialog();
+      const audioData = await textToSpeech(dialogText.dialog);
+      
+      if (audioRef.current && audioData) {
+        audioRef.current.src = audioData;
+        audioRef.current.play();
       }
-
+      
       const result = await analyzeWellbeing({
         photoDataUri: imageDataUri,
       });
