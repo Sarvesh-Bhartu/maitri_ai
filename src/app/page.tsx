@@ -56,16 +56,76 @@ export default function Home() {
   const audioChunksRef = useRef<Blob[]>([]);
   const conversationHistoryRef = useRef<string[]>([]);
 
+  const startListening = useCallback(() => {
+    if (streamRef.current && !isListening && !isAssistantSpeaking) {
+      mediaRecorderRef.current = new MediaRecorder(streamRef.current);
+      mediaRecorderRef.current.ondataavailable = (event) => {
+        audioChunksRef.current.push(event.data);
+      };
+      mediaRecorderRef.current.onstop = async () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        audioChunksRef.current = [];
+        if (audioBlob.size === 0) return;
+        
+        const reader = new FileReader();
+        reader.readAsDataURL(audioBlob);
+        reader.onloadend = async () => {
+          const base64Audio = reader.result as string;
+          try {
+            const { text } = await speechToText({ audioDataUri: base64Audio });
+            if (text) {
+              setConversation(prev => [...prev, { speaker: 'user', text }]);
+              conversationHistoryRef.current.push(`User: ${text}`);
+
+              const dialogInput: SupportDialogInput = {
+                userInput: text,
+                history: conversationHistoryRef.current.join('\n'),
+              };
+              const { response } = await runSupportDialog(dialogInput);
+              setConversation(prev => [...prev, { speaker: 'assistant', text: response }]);
+              conversationHistoryRef.current.push(`Assistant: ${response}`);
+              await speak(response);
+            } else {
+              // If user was silent, prompt again or just start listening again
+              startListening();
+            }
+          } catch (error) {
+            console.error("STT or Dialog flow failed:", error);
+            toast({ variant: "destructive", title: "Could not process audio." });
+          }
+        };
+      };
+      audioChunksRef.current = [];
+      mediaRecorderRef.current.start();
+      setIsListening(true);
+    }
+  }, [isAssistantSpeaking, isListening, toast]);
+
+
+  const stopListening = useCallback(() => {
+    if (mediaRecorderRef.current && isListening) {
+      mediaRecorderRef.current.stop();
+      setIsListening(false);
+    }
+  }, [isListening]);
+
+
   const speak = useCallback(async (text: string) => {
     if (!text) return;
     setIsAssistantSpeaking(true);
+    stopListening();
     try {
       const audioData = await textToSpeech(text);
       if (audioRef.current && audioData) {
         audioRef.current.src = audioData;
         await audioRef.current.play();
-        // Reset speaking state when audio finishes
-        audioRef.current.onended = () => setIsAssistantSpeaking(false);
+        audioRef.current.onended = () => {
+          setIsAssistantSpeaking(false);
+          // After assistant finishes speaking, start listening for user response
+          if (isDialogOpen) {
+            startListening();
+          }
+        }
       } else {
         setIsAssistantSpeaking(false);
       }
@@ -78,7 +138,7 @@ export default function Home() {
         description: 'Could not play audio response.',
       });
     }
-  }, [toast]);
+  }, [toast, startListening, stopListening, isDialogOpen]);
   
   const handleAnalysis = useCallback(async (isManual = false) => {
     if (isManual) {
@@ -92,10 +152,13 @@ export default function Home() {
   
         const stream = videoRef.current.srcObject as MediaStream;
         const track = stream.getVideoTracks()[0];
+        if (!track) {
+            console.error("No video track found");
+            return;
+        }
         const imageCapture = new ImageCapture(track);
         const imageBitmap = await imageCapture.grabFrame();
   
-        // Convert ImageBitmap to Blob
         const canvas = document.createElement('canvas');
         canvas.width = imageBitmap.width;
         canvas.height = imageBitmap.height;
@@ -136,18 +199,15 @@ export default function Home() {
   }, [speak, toast]);
 
   const startAutoAnalysis = useCallback(() => {
-    // Run once immediately, then set interval
     handleAnalysis();
     analysisIntervalRef.current = setInterval(() => {
         handleAnalysis();
-    }, 60 * 1000); // Run analysis for 1 minute
+    }, 60 * 1000); 
 
-    // Then set a timer to stop it and wait for the next cycle
     autoAnalysisTimerRef.current = setTimeout(() => {
         if (analysisIntervalRef.current) {
             clearInterval(analysisIntervalRef.current);
         }
-        // Wait 3 minutes before starting again
         setTimeout(startAutoAnalysis, 3 * 60 * 1000); 
     }, 60 * 1000);
 
@@ -210,52 +270,15 @@ export default function Home() {
     await speak(initialPrompt);
   };
 
-  const startListening = () => {
-    if (streamRef.current && !isListening && !isAssistantSpeaking) {
-      mediaRecorderRef.current = new MediaRecorder(streamRef.current);
-      mediaRecorderRef.current.ondataavailable = (event) => {
-        audioChunksRef.current.push(event.data);
-      };
-      mediaRecorderRef.current.onstop = async () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        const reader = new FileReader();
-        reader.readAsDataURL(audioBlob);
-        reader.onloadend = async () => {
-          const base64Audio = reader.result as string;
-          audioChunksRef.current = [];
-          try {
-            const { text } = await speechToText({ audioDataUri: base64Audio });
-            if (text) {
-              setConversation(prev => [...prev, { speaker: 'user', text }]);
-              conversationHistoryRef.current.push(`User: ${text}`);
-
-              const dialogInput: SupportDialogInput = {
-                userInput: text,
-                history: conversationHistoryRef.current.join('\n'),
-              };
-              const { response } = await runSupportDialog(dialogInput);
-              setConversation(prev => [...prev, { speaker: 'assistant', text: response }]);
-              conversationHistoryRef.current.push(`Assistant: ${response}`);
-              await speak(response);
-            }
-          } catch (error) {
-            console.error("STT or Dialog flow failed:", error);
-            toast({ variant: "destructive", title: "Could not process audio." });
-          }
-        };
-      };
-      audioChunksRef.current = [];
-      mediaRecorderRef.current.start();
-      setIsListening(true);
+  const closeSupportDialog = () => {
+    setIsDialogOpen(false);
+    stopListening();
+    if(audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = "";
     }
-  };
-
-  const stopListening = () => {
-    if (mediaRecorderRef.current && isListening) {
-      mediaRecorderRef.current.stop();
-      setIsListening(false);
-    }
-  };
+    setIsAssistantSpeaking(false);
+  }
 
   useEffect(() => {
     return () => {
@@ -267,13 +290,38 @@ export default function Home() {
     };
   }, []);
 
+  const handleToggleListening = () => {
+    if (isListening) {
+        stopListening();
+    } else {
+        startListening();
+    }
+  }
+
   return (
     <main className="min-h-screen bg-background font-body">
       <Header />
       <div className="container mx-auto px-4 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
           <div className="lg:col-span-2 space-y-8">
-            <LiveInput videoRef={videoRef} hasCameraPermission={hasCameraPermission} />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                <div className="md:col-span-2">
+                    <LiveInput videoRef={videoRef} hasCameraPermission={hasCameraPermission} />
+                </div>
+                <div>
+                    <ControlPanel
+                    isAutoAnalysis={isAutoAnalysis}
+                    isManualAnalysis={isManualAnalysis}
+                    isSessionStarted={isSessionStarted}
+                    isAssistantSpeaking={isAssistantSpeaking}
+                    onToggleAutoAnalysis={toggleAutoAnalysis}
+                    onManualAnalysis={() => handleAnalysis(true)}
+                    onStartSession={handleStartSession}
+                    onOpenDialog={openSupportDialog}
+                    onToggleAssistantAudio={() => {}}
+                    />
+                </div>
+            </div>
              <ResultsPanel
               emotion={emotion}
               emotionReason={emotionReason}
@@ -282,23 +330,12 @@ export default function Home() {
               isLoading={isManualAnalysis}
             />
           </div>
-          <div className="space-y-8">
-            <ControlPanel
-              isAutoAnalysis={isAutoAnalysis}
-              isManualAnalysis={isManualAnalysis}
-              isSessionStarted={isSessionStarted}
-              isAssistantSpeaking={isAssistantSpeaking}
-              onToggleAutoAnalysis={toggleAutoAnalysis}
-              onManualAnalysis={() => handleAnalysis(true)}
-              onStartSession={handleStartSession}
-              onOpenDialog={openSupportDialog}
-              onToggleAssistantAudio={() => {}}
-            />
+          <div className="space-y-8 lg:col-span-1">
             <MissionReport report={report} />
           </div>
         </div>
       </div>
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <Dialog open={isDialogOpen} onOpenChange={(open) => { if (!open) closeSupportDialog(); else setIsDialogOpen(open);}}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>Support Dialog</DialogTitle>
@@ -323,7 +360,7 @@ export default function Home() {
           </ScrollArea>
           <DialogFooter>
             <Button
-                onClick={isListening ? stopListening : startListening}
+                onClick={handleToggleListening}
                 disabled={isAssistantSpeaking}
                 size="lg"
                 className={cn("w-full", isListening && "bg-destructive hover:bg-destructive/90")}
