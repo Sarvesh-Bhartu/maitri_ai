@@ -157,6 +157,8 @@ export default function Home() {
     setIsSessionStarted(true);
     if (audioRef.current) {
       audioRef.current.play().catch(e => console.error("Audio context unlock failed:", e));
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
     }
   };
 
@@ -325,7 +327,7 @@ export default function Home() {
                   <Skeleton className="h-4 w-3/4" />
               </div>
             ) : analysisResult ? (
-              <div className="space-y-4 whitespace-pre-wrap font-mono text-sm p-4 bg-muted/50 rounded-md border">
+              <div className="space-y-4 whitespace-pre-wrap font-mono text-sm p-4 bg-muted/50 rounded-md border text-justify">
                 {analysisResult.report}
               </div>
             ) : (
