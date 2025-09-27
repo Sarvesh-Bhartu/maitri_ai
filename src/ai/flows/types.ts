@@ -4,6 +4,17 @@
 
 import { z } from 'zod';
 
+// dialog-flow.ts
+export const DialogInputSchema = z.object({
+  context: z.string().describe('The context for the conversation.'),
+});
+export type DialogInput = z.infer<typeof DialogInputSchema>;
+
+export const DialogOutputSchema = z.object({
+  response: z.string().describe('The AI-generated response.'),
+});
+export type DialogOutput = z.infer<typeof DialogOutputSchema>;
+
 // emotion-analysis.ts
 export const EmotionAnalysisInputSchema = z.object({
   imageDataUri: z

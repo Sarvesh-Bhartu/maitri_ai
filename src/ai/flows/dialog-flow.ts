@@ -4,17 +4,12 @@
  */
 
 import { ai } from '@/ai/genkit';
-import { z } from 'zod';
-
-export const DialogInputSchema = z.object({
-  context: z.string().describe('The context for the conversation.'),
-});
-export type DialogInput = z.infer<typeof DialogInputSchema>;
-
-export const DialogOutputSchema = z.object({
-  response: z.string().describe('The AI-generated response.'),
-});
-export type DialogOutput = z.infer<typeof DialogOutputSchema>;
+import {
+  DialogInput,
+  DialogInputSchema,
+  DialogOutput,
+  DialogOutputSchema,
+} from './types';
 
 export async function generateDialog(input: DialogInput): Promise<DialogOutput> {
   return dialogFlow(input);

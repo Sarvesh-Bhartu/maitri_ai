@@ -2,30 +2,60 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useToast } from '@/hooks/use-toast';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Bot, Mic, MicOff, Power } from 'lucide-react';
+import { analyzeWellbeing } from '@/app/actions';
 import Header from '@/components/layout/header';
+import LiveInput from '@/components/layout/live-input';
+import ResultsPanel from '@/components/layout/results-panel';
+import ControlPanel from '@/components/layout/control-panel';
+import MissionReport from '@/components/layout/mission-report';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Bot, Mic, MicOff, User } from 'lucide-react';
 import { textToSpeech } from '@/ai/flows/tts-flow';
 import { speechToText } from '@/ai/flows/stt-flow';
 import { runSupportDialog } from '@/ai/flows/support-dialog-flow';
-import { SupportDialogInput } from '@/ai/flows/types';
+import type { SupportDialogInput } from '@/ai/flows/types';
+import { generateDialog } from '@/ai/flows/dialog-flow';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 
+type ConversationEntry = {
+  speaker: 'user' | 'assistant';
+  text: string;
+};
+
 export default function Home() {
   const { toast } = useToast();
-  const [hasPermissions, setHasPermissions] = useState(false);
+  const [hasCameraPermission, setHasCameraPermission] = useState(false);
   const [isSessionStarted, setIsSessionStarted] = useState(false);
-  const [isListening, setIsListening] = useState(false);
+  const [isAutoAnalysis, setIsAutoAnalysis] = useState(false);
+  const [isManualAnalysis, setIsManualAnalysis] = useState(false);
+  const [emotion, setEmotion] = useState('');
+  const [emotionReason, setEmotionReason] = useState('');
+  const [posture, setPosture] = useState('');
+  const [postureReason, setPostureReason] = useState('');
+  const [report, setReport] = useState('No report generated yet.');
   const [isAssistantSpeaking, setIsAssistantSpeaking] = useState(false);
-  const [conversation, setConversation] = useState<{ speaker: 'user' | 'assistant'; text: string }[]>([]);
-  const conversationHistoryRef = useRef<string[]>([]);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [conversation, setConversation] = useState<ConversationEntry[]>([]);
+  const [isListening, setIsListening] = useState(false);
   
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const analysisIntervalRef = useRef<NodeJS.Timeout>();
+  const autoAnalysisTimerRef = useRef<NodeJS.Timeout>();
   const streamRef = useRef<MediaStream | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  const conversationHistoryRef = useRef<string[]>([]);
 
   const speak = useCallback(async (text: string) => {
     if (!text) return;
@@ -35,6 +65,7 @@ export default function Home() {
       if (audioRef.current && audioData) {
         audioRef.current.src = audioData;
         await audioRef.current.play();
+        // Reset speaking state when audio finishes
         audioRef.current.onended = () => setIsAssistantSpeaking(false);
       } else {
         setIsAssistantSpeaking(false);
@@ -42,37 +73,120 @@ export default function Home() {
     } catch (error) {
       console.error("TTS failed:", error);
       setIsAssistantSpeaking(false);
-      toast({ variant: 'destructive', title: 'Text-to-Speech Error', description: 'Could not play audio response.' });
+      toast({
+        variant: 'destructive',
+        title: 'Text-to-Speech Error',
+        description: 'Could not play audio response.',
+      });
     }
   }, [toast]);
+  
+  const handleAnalysis = useCallback(async (isManual = false) => {
+    if (isManual) {
+      setIsManualAnalysis(true);
+    }
 
-  const getPermissions = async () => {
     try {
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        streamRef.current = stream;
-        setHasPermissions(true);
-      } else {
-        setHasPermissions(false);
-        toast({ variant: 'destructive', title: 'Audio Access Denied', description: 'Please enable microphone permissions.' });
+      if (videoRef.current?.srcObject) {
+        const { response } = await generateDialog({ context: 'Starting a routine wellbeing check.' });
+        await speak(response);
+
+        const stream = videoRef.current.srcObject as MediaStream;
+        const track = stream.getVideoTracks()[0];
+        const imageCapture = new ImageCapture(track);
+        const blob = await imageCapture.grabFrame();
+        const reader = new FileReader();
+        reader.readAsDataURL(blob);
+        reader.onloadend = async () => {
+          const base64data = reader.result as string;
+          const result = await analyzeWellbeing(base64data);
+          if (result) {
+            setEmotion(result.emotion);
+            setEmotionReason(result.emotionReason);
+            setPosture(result.posture);
+            setPostureReason(result.postureReason);
+            setReport(result.report);
+          }
+        };
       }
     } catch (error) {
-      console.error('Error accessing media devices:', error);
-      setHasPermissions(false);
-      toast({ variant: 'destructive', title: 'Media Access Denied', description: 'Please enable microphone permissions in your browser settings.' });
+      console.error('Analysis failed', error);
+      toast({
+        variant: 'destructive',
+        title: 'Analysis Failed',
+        description: 'Could not analyze the video frame.',
+      });
+    } finally {
+      if (isManual) {
+        setIsManualAnalysis(false);
+      }
+    }
+  }, [speak, toast]);
+
+  const startAutoAnalysis = useCallback(() => {
+    // Run once immediately, then set interval
+    handleAnalysis();
+    analysisIntervalRef.current = setInterval(() => {
+        handleAnalysis();
+    }, 60 * 1000); // Run analysis for 1 minute
+
+    // Then set a timer to stop it and wait for the next cycle
+    autoAnalysisTimerRef.current = setTimeout(() => {
+        if (analysisIntervalRef.current) {
+            clearInterval(analysisIntervalRef.current);
+        }
+        // Wait 3 minutes before starting again
+        setTimeout(startAutoAnalysis, 3 * 60 * 1000); 
+    }, 60 * 1000);
+
+  }, [handleAnalysis]);
+
+  const getCameraPermission = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      setHasCameraPermission(true);
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    } catch (error) {
+      console.error('Error accessing camera:', error);
+      setHasCameraPermission(false);
+      toast({
+        variant: 'destructive',
+        title: 'Camera Access Denied',
+        description: 'Please enable camera permissions in your browser settings to use this app.',
+      });
     }
   };
-  
+
   const handleStartSession = async () => {
-    if (!hasPermissions) {
-      await getPermissions();
+    if (!hasCameraPermission) {
+      await getCameraPermission();
     }
-    if (hasPermissions) {
-      setIsSessionStarted(true);
-      const initialPrompt = "Hello, I'm Maitri, your personal wellbeing assistant. How can I help you today?";
-      setConversation(prev => [...prev, { speaker: 'assistant', text: initialPrompt }]);
-      await speak(initialPrompt);
-    }
+    setIsSessionStarted(true);
+  };
+
+  const toggleAutoAnalysis = () => {
+    setIsAutoAnalysis((prev) => {
+      const isStarting = !prev;
+      if (isStarting) {
+        startAutoAnalysis();
+      } else {
+        if (analysisIntervalRef.current) clearInterval(analysisIntervalRef.current);
+        if (autoAnalysisTimerRef.current) clearTimeout(autoAnalysisTimerRef.current);
+      }
+      return isStarting;
+    });
+  };
+
+  const openSupportDialog = async () => {
+    setIsDialogOpen(true);
+    setConversation([]);
+    conversationHistoryRef.current = [];
+    const initialPrompt = "Hello, I'm Maitri. I'm here to listen. What's on your mind?";
+    setConversation([{ speaker: 'assistant', text: initialPrompt }]);
+    await speak(initialPrompt);
   };
 
   const startListening = () => {
@@ -124,8 +238,10 @@ export default function Home() {
 
   useEffect(() => {
     return () => {
+      if (analysisIntervalRef.current) clearInterval(analysisIntervalRef.current);
+      if (autoAnalysisTimerRef.current) clearTimeout(autoAnalysisTimerRef.current);
       if (streamRef.current) {
-        streamRef.current.getTracks().forEach(track => track.stop());
+        streamRef.current.getTracks().forEach((track) => track.stop());
       }
     };
   }, []);
@@ -133,49 +249,69 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-background font-body">
       <Header />
-      <div className="container mx-auto px-4 py-8 flex flex-col items-center justify-center gap-8 h-[calc(100vh-80px)]">
-        <Card className="shadow-lg w-full max-w-2xl h-full flex flex-col">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2"><Bot /> Conversational Assistant</CardTitle>
-            <CardDescription>
-              Your personal AI companion. Press the microphone to talk.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex-1 flex flex-col gap-4">
-            <ScrollArea className="flex-1 rounded-md border p-4 space-y-4">
+      <div className="container mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="lg:col-span-2 space-y-8">
+          <LiveInput videoRef={videoRef} hasCameraPermission={hasCameraPermission} />
+          <ResultsPanel
+            emotion={emotion}
+            emotionReason={emotionReason}
+            posture={posture}
+            postureReason={postureReason}
+            isLoading={isManualAnalysis}
+          />
+        </div>
+        <div className="space-y-8">
+          <ControlPanel
+            isAutoAnalysis={isAutoAnalysis}
+            isManualAnalysis={isManualAnalysis}
+            isSessionStarted={isSessionStarted}
+            isAssistantSpeaking={isAssistantSpeaking}
+            onToggleAutoAnalysis={toggleAutoAnalysis}
+            onManualAnalysis={() => handleAnalysis(true)}
+            onStartSession={handleStartSession}
+            onOpenDialog={openSupportDialog}
+            onToggleAssistantAudio={() => {}}
+          />
+          <MissionReport report={report} />
+        </div>
+      </div>
+      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Support Dialog</DialogTitle>
+            <DialogDescription>
+              Speak with your AI companion, Maitri.
+            </DialogDescription>
+          </DialogHeader>
+          <ScrollArea className="h-64 p-4 border rounded-md">
+            <div className="space-y-4">
               {conversation.map((entry, index) => (
                 <div key={index} className={cn("flex items-end gap-2", entry.speaker === 'user' ? 'justify-end' : 'justify-start')}>
-                  {entry.speaker === 'assistant' && <Bot className="h-6 w-6 shrink-0" />}
-                  <div className={cn("max-w-[75%] rounded-lg p-3 text-sm", entry.speaker === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted')}>
-                    <p>{entry.text}</p>
-                  </div>
+                    {entry.speaker === 'assistant' && <Bot className="h-6 w-6 shrink-0" />}
+                    <div className={cn("max-w-[75%] rounded-lg p-3 text-sm", entry.speaker === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted')}>
+                        <p>{entry.text}</p>
+                    </div>
+                    {entry.speaker === 'user' && <User className="h-6 w-6 shrink-0" />}
                 </div>
               ))}
-              {isListening && <p className="text-sm text-center text-muted-foreground animate-pulse">Listening...</p>}
-              {isAssistantSpeaking && <p className="text-sm text-center text-muted-foreground animate-pulse">Assistant is speaking...</p>}
-            </ScrollArea>
-            <div className="flex flex-col items-center justify-center gap-4 pt-4">
-              {!isSessionStarted ? (
-                <Button onClick={handleStartSession} size="lg">
-                  <Power className="mr-2" />
-                  Start Session
-                </Button>
-              ) : (
-                <Button
-                  onClick={isListening ? stopListening : startListening}
-                  disabled={isAssistantSpeaking}
-                  size="lg"
-                  className={cn("w-full", isListening && "bg-destructive hover:bg-destructive/90")}
-                >
-                  {isListening ? <MicOff className="mr-2" /> : <Mic className="mr-2" />}
-                  {isListening ? 'Stop Listening' : 'Press to Speak'}
-                </Button>
-              )}
+               {isListening && <p className="text-sm text-center text-muted-foreground animate-pulse">Listening...</p>}
+               {isAssistantSpeaking && <p className="text-sm text-center text-muted-foreground animate-pulse">Assistant is speaking...</p>}
             </div>
-          </CardContent>
-        </Card>
-        <audio ref={audioRef} className="hidden" />
-      </div>
+          </ScrollArea>
+          <DialogFooter>
+            <Button
+                onClick={isListening ? stopListening : startListening}
+                disabled={isAssistantSpeaking}
+                size="lg"
+                className={cn("w-full", isListening && "bg-destructive hover:bg-destructive/90")}
+            >
+                {isListening ? <MicOff className="mr-2" /> : <Mic className="mr-2" />}
+                {isListening ? 'Stop Listening' : 'Press to Speak'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <audio ref={audioRef} className="hidden" />
     </main>
   );
 }
