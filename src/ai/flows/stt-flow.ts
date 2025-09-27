@@ -19,6 +19,7 @@ const sttFlow = ai.defineFlow(
   async (input) => {
     const { text } = await ai.generate({
         prompt: [{media: {url: input.audioDataUri}}],
+        model: 'googleai/gemini-2.5-flash'
     });
 
     return { text: text || '' };
