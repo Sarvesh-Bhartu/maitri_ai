@@ -50,11 +50,46 @@ export default function Home() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const analysisIntervalRef = useRef<NodeJS.Timeout>();
-  const autoAnalysisTimerRef = useRef<NodeJS.Timeout>();
   const streamRef = useRef<MediaStream | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const conversationHistoryRef = useRef<string[]>([]);
+
+  const stopListening = useCallback(() => {
+    if (mediaRecorderRef.current && isListening) {
+      mediaRecorderRef.current.stop();
+      setIsListening(false);
+    }
+  }, [isListening]);
+
+  const speak = useCallback(async (text: string) => {
+    if (!text) return;
+    setIsAssistantSpeaking(true);
+    stopListening();
+    try {
+      const audioData = await textToSpeech(text);
+      if (audioRef.current && audioData) {
+        audioRef.current.src = audioData;
+        await audioRef.current.play();
+        return new Promise<void>((resolve) => {
+          audioRef.current!.onended = () => {
+            setIsAssistantSpeaking(false);
+            resolve();
+          };
+        });
+      } else {
+        setIsAssistantSpeaking(false);
+      }
+    } catch (error) {
+      console.error("TTS failed:", error);
+      setIsAssistantSpeaking(false);
+      toast({
+        variant: 'destructive',
+        title: 'Text-to-Speech Error',
+        description: 'Could not play audio response.',
+      });
+    }
+  }, [toast, stopListening]);
 
   const startListening = useCallback(() => {
     if (streamRef.current && !isListening && !isAssistantSpeaking) {
@@ -85,9 +120,6 @@ export default function Home() {
               setConversation(prev => [...prev, { speaker: 'assistant', text: response }]);
               conversationHistoryRef.current.push(`Assistant: ${response}`);
               await speak(response);
-            } else {
-              // If user was silent, prompt again or just start listening again
-              startListening();
             }
           } catch (error) {
             console.error("STT or Dialog flow failed:", error);
@@ -96,6 +128,10 @@ export default function Home() {
               title: 'Could not process audio',
               description: 'The AI service may be temporarily unavailable.',
             });
+          } finally {
+             if (isDialogOpen) {
+              startListening();
+            }
           }
         };
       };
@@ -103,49 +139,8 @@ export default function Home() {
       mediaRecorderRef.current.start();
       setIsListening(true);
     }
-  }, [isAssistantSpeaking, isListening, toast]);
+  }, [isAssistantSpeaking, isListening, toast, speak, isDialogOpen]);
 
-
-  const stopListening = useCallback(() => {
-    if (mediaRecorderRef.current && isListening) {
-      mediaRecorderRef.current.stop();
-      setIsListening(false);
-    }
-  }, [isListening]);
-
-
-  const speak = useCallback(async (text: string) => {
-    if (!text) return;
-    setIsAssistantSpeaking(true);
-    stopListening();
-    try {
-      const audioData = await textToSpeech(text);
-      if (audioRef.current && audioData) {
-        audioRef.current.src = audioData;
-        await audioRef.current.play();
-        return new Promise<void>((resolve) => {
-          audioRef.current!.onended = () => {
-            setIsAssistantSpeaking(false);
-            if (isDialogOpen) {
-              startListening();
-            }
-            resolve();
-          };
-        });
-      } else {
-        setIsAssistantSpeaking(false);
-      }
-    } catch (error) {
-      console.error("TTS failed:", error);
-      setIsAssistantSpeaking(false);
-      toast({
-        variant: 'destructive',
-        title: 'Text-to-Speech Error',
-        description: 'Could not play audio response.',
-      });
-    }
-  }, [toast, startListening, stopListening, isDialogOpen]);
-  
   const handleAnalysis = useCallback(async (isManual = false) => {
     if (isManual) {
       setIsManualAnalysis(true);
@@ -207,18 +202,10 @@ export default function Home() {
   }, [speak, toast]);
 
   const startAutoAnalysis = useCallback(() => {
-    handleAnalysis();
+    handleAnalysis(); // Run once immediately
     analysisIntervalRef.current = setInterval(() => {
-        handleAnalysis();
-    }, 60 * 1000); 
-
-    autoAnalysisTimerRef.current = setTimeout(() => {
-        if (analysisIntervalRef.current) {
-            clearInterval(analysisIntervalRef.current);
-        }
-        setTimeout(startAutoAnalysis, 3 * 60 * 1000); 
-    }, 60 * 1000);
-
+      handleAnalysis();
+    }, 5 * 60 * 1000); // Run every 5 minutes
   }, [handleAnalysis]);
 
   useEffect(() => {
@@ -264,15 +251,16 @@ export default function Home() {
     if (isSessionStarted && isAutoAnalysis) {
       startAutoAnalysis();
     } else {
-      if (analysisIntervalRef.current) clearInterval(analysisIntervalRef.current);
-      if (autoAnalysisTimerRef.current) clearTimeout(autoAnalysisTimerRef.current);
+      if (analysisIntervalRef.current) {
+        clearInterval(analysisIntervalRef.current);
+      }
     }
-
     return () => {
-      if (analysisIntervalRef.current) clearInterval(analysisIntervalRef.current);
-      if (autoAnalysisTimerRef.current) clearTimeout(autoAnalysisTimerRef.current);
-    }
-  }, [isAutoAnalysis, startAutoAnalysis, isSessionStarted]);
+      if (analysisIntervalRef.current) {
+        clearInterval(analysisIntervalRef.current);
+      }
+    };
+  }, [isSessionStarted, isAutoAnalysis, startAutoAnalysis]);
 
 
   const openSupportDialog = async () => {
@@ -281,7 +269,12 @@ export default function Home() {
     conversationHistoryRef.current = [];
     const initialPrompt = "Hello, I'm Maitri. I'm here to listen. What's on your mind?";
     setConversation([{ speaker: 'assistant', text: initialPrompt }]);
-    await speak(initialPrompt);
+    const speakPromise = speak(initialPrompt);
+    speakPromise.then(() => {
+        if (isDialogOpen) {
+            startListening();
+        }
+    });
   };
 
   const closeSupportDialog = () => {
