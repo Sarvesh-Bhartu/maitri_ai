@@ -152,16 +152,15 @@ export default function Home() {
     try {
       if (videoRef.current?.srcObject) {
         const dialogResult = await generateDialog({ context: 'Starting a routine wellbeing check.' });
-        if (!dialogResult || !dialogResult.response) {
-            toast({
+        if (dialogResult && dialogResult.response) {
+            await speak(dialogResult.response);
+        } else {
+             toast({
                 variant: 'destructive',
-                title: 'Analysis Failed',
-                description: 'Could not get initial greeting from AI service.',
+                title: 'Analysis Warning',
+                description: 'Could not get initial greeting from AI service, but proceeding with analysis.',
             });
-            if(isManual) setIsManualAnalysis(false);
-            return;
         }
-        await speak(dialogResult.response);
   
         const stream = videoRef.current.srcObject as MediaStream;
         const track = stream.getVideoTracks()[0];
@@ -266,7 +265,7 @@ export default function Home() {
   };
 
   useEffect(() => {
-    if (isAutoAnalysis) {
+    if (isSessionStarted && isAutoAnalysis) {
       startAutoAnalysis();
     } else {
       if (analysisIntervalRef.current) clearInterval(analysisIntervalRef.current);
@@ -277,7 +276,7 @@ export default function Home() {
       if (analysisIntervalRef.current) clearInterval(analysisIntervalRef.current);
       if (autoAnalysisTimerRef.current) clearTimeout(autoAnalysisTimerRef.current);
     }
-  }, [isAutoAnalysis, startAutoAnalysis]);
+  }, [isAutoAnalysis, startAutoAnalysis, isSessionStarted]);
 
 
   const openSupportDialog = async () => {
