@@ -262,17 +262,23 @@ export default function Home() {
   };
 
   const toggleAutoAnalysis = () => {
-    setIsAutoAnalysis((prev) => {
-      const isStarting = !prev;
-      if (isStarting) {
-        startAutoAnalysis();
-      } else {
-        if (analysisIntervalRef.current) clearInterval(analysisIntervalRef.current);
-        if (autoAnalysisTimerRef.current) clearTimeout(autoAnalysisTimerRef.current);
-      }
-      return isStarting;
-    });
+    setIsAutoAnalysis((prev) => !prev);
   };
+
+  useEffect(() => {
+    if (isAutoAnalysis) {
+      startAutoAnalysis();
+    } else {
+      if (analysisIntervalRef.current) clearInterval(analysisIntervalRef.current);
+      if (autoAnalysisTimerRef.current) clearTimeout(autoAnalysisTimerRef.current);
+    }
+
+    return () => {
+      if (analysisIntervalRef.current) clearInterval(analysisIntervalRef.current);
+      if (autoAnalysisTimerRef.current) clearTimeout(autoAnalysisTimerRef.current);
+    }
+  }, [isAutoAnalysis, startAutoAnalysis]);
+
 
   const openSupportDialog = async () => {
     setIsDialogOpen(true);
@@ -295,8 +301,6 @@ export default function Home() {
 
   useEffect(() => {
     return () => {
-      if (analysisIntervalRef.current) clearInterval(analysisIntervalRef.current);
-      if (autoAnalysisTimerRef.current) clearTimeout(autoAnalysisTimerRef.current);
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
       }
