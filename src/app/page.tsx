@@ -155,11 +155,6 @@ export default function Home() {
 
   const handleStartSession = () => {
     setIsSessionStarted(true);
-    if (audioRef.current) {
-      audioRef.current.play().catch(e => console.error("Audio context unlock failed:", e));
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-    }
   };
 
   // Support Dialog Mic Handling
