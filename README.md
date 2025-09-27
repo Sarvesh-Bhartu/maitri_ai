@@ -58,26 +58,3 @@ npm run dev
 ```
 
 This will start the Next.js development server, typically on `http://localhost:9002`. You can now open this URL in your browser to see the application.
-
-## Deployment
-
-This application is pre-configured for easy deployment with **Firebase App Hosting**.
-
-To deploy the application and make it accessible via a public URL, follow these steps in your terminal:
-
-1.  **Install the Firebase CLI** (if you haven't already):
-    ```bash
-    npm install -g firebase-tools
-    ```
-
-2.  **Log in to your Firebase account**:
-    ```bash
-    firebase login
-    ```
-
-3.  **Deploy the application**:
-    ```bash
-    firebase deploy
-    ```
-
-After the command finishes, the Firebase CLI will provide you with a **Hosting URL** where your live application can be accessed.
