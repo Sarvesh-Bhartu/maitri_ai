@@ -123,13 +123,15 @@ export default function Home() {
       if (audioRef.current && audioData) {
         audioRef.current.src = audioData;
         await audioRef.current.play();
-        audioRef.current.onended = () => {
-          setIsAssistantSpeaking(false);
-          // After assistant finishes speaking, start listening for user response
-          if (isDialogOpen) {
-            startListening();
-          }
-        }
+        return new Promise<void>((resolve) => {
+          audioRef.current!.onended = () => {
+            setIsAssistantSpeaking(false);
+            if (isDialogOpen) {
+              startListening();
+            }
+            resolve();
+          };
+        });
       } else {
         setIsAssistantSpeaking(false);
       }
@@ -152,6 +154,7 @@ export default function Home() {
     try {
       if (videoRef.current?.srcObject) {
         const dialogResult = await generateDialog({ context: 'Starting a routine wellbeing check.' });
+        
         if (dialogResult && dialogResult.response) {
             await speak(dialogResult.response);
         } else {
@@ -166,6 +169,7 @@ export default function Home() {
         const track = stream.getVideoTracks()[0];
         if (!track) {
             console.error("No video track found");
+            setIsManualAnalysis(false);
             return;
         }
         const imageCapture = new ImageCapture(track);
@@ -177,23 +181,15 @@ export default function Home() {
         const ctx = canvas.getContext('2d');
         if (ctx) {
           ctx.drawImage(imageBitmap, 0, 0);
-          canvas.toBlob(async (blob) => {
-            if (blob) {
-              const reader = new FileReader();
-              reader.readAsDataURL(blob);
-              reader.onloadend = async () => {
-                const base64data = reader.result as string;
-                const result = await analyzeWellbeing(base64data);
-                if (result) {
-                  setEmotion(result.emotion);
-                  setEmotionReason(result.emotionReason);
-                  setPosture(result.posture);
-                  setPostureReason(result.postureReason);
-                  setReport(result.report);
-                }
-              };
-            }
-          }, 'image/jpeg');
+          const base64data = canvas.toDataURL('image/jpeg');
+          const result = await analyzeWellbeing(base64data);
+          if (result) {
+            setEmotion(result.emotion);
+            setEmotionReason(result.emotionReason);
+            setPosture(result.posture);
+            setPostureReason(result.postureReason);
+            setReport(result.report);
+          }
         }
       }
     } catch (error) {
