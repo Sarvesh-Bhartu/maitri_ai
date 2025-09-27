@@ -21,8 +21,9 @@ const prompt = ai.definePrompt({
   output: { schema: ReportOutputSchema },
   prompt: `You are an AI mission support specialist. Your task is to generate a formal, structured wellbeing report for an astronaut based on the provided analysis. The report will be sent to another department for monitoring.
 
+  Determine a one-word status from the following options: Calm, Stable, Fatigued, Stressed, Anxious, Critical. Base this status on the overall severity of the combined emotional and physical analysis.
+
   **Date:** {{date}}
-  **Status:** GREEN
   
   **Emotional Analysis:**
   - Emotion: {{emotion}}
@@ -33,10 +34,10 @@ const prompt = ai.definePrompt({
   - Reason: {{postureReason}}
   
   **Overall Assessment:**
-  Synthesize the emotional and physical analysis into a brief, professional summary of the astronaut's current wellbeing.
+  Synthesize the emotional and physical analysis into a brief, professional summary of the astronaut's current wellbeing. Start this section with the one-word status you determined.
   
   **Recommended Action:**
-  Based on the assessment, suggest a simple, supportive action. If the status is GREEN, recommend "Continue monitoring."`,
+  Based on the assessment, suggest a simple, supportive action. If the status is Calm or Stable, recommend "Continue monitoring."`,
 });
 
 const reportFlow = ai.defineFlow(

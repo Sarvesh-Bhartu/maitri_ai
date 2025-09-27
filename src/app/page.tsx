@@ -272,8 +272,15 @@ export default function Home() {
       <Header />
       <div className="container mx-auto px-4 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-2 space-y-8">
             <LiveInput videoRef={videoRef} hasCameraPermission={hasCameraPermission} />
+             <ResultsPanel
+              emotion={emotion}
+              emotionReason={emotionReason}
+              posture={posture}
+              postureReason={postureReason}
+              isLoading={isManualAnalysis}
+            />
           </div>
           <div className="space-y-8">
             <ControlPanel
@@ -287,19 +294,6 @@ export default function Home() {
               onOpenDialog={openSupportDialog}
               onToggleAssistantAudio={() => {}}
             />
-          </div>
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2">
-            <ResultsPanel
-              emotion={emotion}
-              emotionReason={emotionReason}
-              posture={posture}
-              postureReason={postureReason}
-              isLoading={isManualAnalysis}
-            />
-          </div>
-          <div className="space-y-8">
             <MissionReport report={report} />
           </div>
         </div>
