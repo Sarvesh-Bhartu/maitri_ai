@@ -10,7 +10,7 @@ const MissionReport: FC<MissionReportProps> = ({ report }) => {
   return (
     <Card className="shadow-lg">
       <CardHeader>
-        <CardTitle>Mission Report</CardTitle>
+        <CardTitle>Astronaut's Report</CardTitle>
         <CardDescription>
           A summary of the latest wellbeing analysis.
         </CardDescription>
