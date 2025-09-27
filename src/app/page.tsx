@@ -91,7 +91,11 @@ export default function Home() {
             }
           } catch (error) {
             console.error("STT or Dialog flow failed:", error);
-            toast({ variant: "destructive", title: "Could not process audio." });
+            toast({
+              variant: 'destructive',
+              title: 'Could not process audio',
+              description: 'The AI service may be temporarily unavailable.',
+            });
           }
         };
       };
@@ -147,8 +151,17 @@ export default function Home() {
   
     try {
       if (videoRef.current?.srcObject) {
-        const { response } = await generateDialog({ context: 'Starting a routine wellbeing check.' });
-        await speak(response);
+        const dialogResult = await generateDialog({ context: 'Starting a routine wellbeing check.' });
+        if (!dialogResult || !dialogResult.response) {
+            toast({
+                variant: 'destructive',
+                title: 'Analysis Failed',
+                description: 'Could not get initial greeting from AI service.',
+            });
+            if(isManual) setIsManualAnalysis(false);
+            return;
+        }
+        await speak(dialogResult.response);
   
         const stream = videoRef.current.srcObject as MediaStream;
         const track = stream.getVideoTracks()[0];
@@ -189,7 +202,7 @@ export default function Home() {
       toast({
         variant: 'destructive',
         title: 'Analysis Failed',
-        description: 'Could not analyze the video frame.',
+        description: 'Could not analyze the video frame. The AI service may be temporarily unavailable.',
       });
     } finally {
       if (isManual) {
