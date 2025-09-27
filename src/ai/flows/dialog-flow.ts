@@ -11,7 +11,9 @@ import {
   DialogOutputSchema,
 } from './types';
 
-export async function generateDialog(input: DialogInput): Promise<DialogOutput> {
+export async function generateDialog(
+  input: DialogInput
+): Promise<DialogOutput | null> {
   return dialogFlow(input);
 }
 
@@ -37,7 +39,12 @@ const dialogFlow = ai.defineFlow(
     outputSchema: DialogOutputSchema,
   },
   async (input) => {
-    const { output } = await prompt(input);
-    return output!;
+    try {
+      const { output } = await prompt(input);
+      return output!;
+    } catch (error) {
+      console.error('Error in dialogFlow:', error);
+      return null;
+    }
   }
 );
