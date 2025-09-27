@@ -23,8 +23,10 @@ const prompt = ai.definePrompt({
 
   Keep your responses concise, warm, and natural. Do not sound robotic.
   
+  {{#if history}}
   Conversation History:
   {{history}}
+  {{/if}}
   
   User's latest message: "{{userInput}}"
   
