@@ -14,7 +14,12 @@ import {
 export async function generateDialog(
   input: DialogInput
 ): Promise<DialogOutput | null> {
-  return dialogFlow(input);
+  try {
+    return await dialogFlow(input);
+  } catch (error) {
+    console.error('Error in generateDialog:', error);
+    return null;
+  }
 }
 
 const prompt = ai.definePrompt({
@@ -39,12 +44,7 @@ const dialogFlow = ai.defineFlow(
     outputSchema: DialogOutputSchema,
   },
   async (input) => {
-    try {
-      const { output } = await prompt(input);
-      return output!;
-    } catch (error) {
-      console.error('Error in dialogFlow:', error);
-      return null;
-    }
+    const { output } = await prompt(input);
+    return output!;
   }
 );
