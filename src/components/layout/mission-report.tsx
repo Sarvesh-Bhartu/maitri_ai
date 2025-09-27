@@ -7,6 +7,8 @@ interface MissionReportProps {
 }
 
 const MissionReport: FC<MissionReportProps> = ({ report }) => {
+  const reportParagraphs = report.split('\n').filter(p => p.trim() !== '');
+
   return (
     <Card className="shadow-lg">
       <CardHeader>
@@ -17,7 +19,13 @@ const MissionReport: FC<MissionReportProps> = ({ report }) => {
       </CardHeader>
       <CardContent>
         <ScrollArea className="h-64 w-full rounded-md border p-4">
-          <div className="font-body text-sm text-justify">{report}</div>
+          <div className="font-body text-sm space-y-4">
+            {reportParagraphs.map((paragraph, index) => (
+              <p key={index} className="text-justify">
+                {paragraph}
+              </p>
+            ))}
+          </div>
         </ScrollArea>
       </CardContent>
     </Card>
