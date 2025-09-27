@@ -84,29 +84,42 @@ export default function Home() {
     if (isManual) {
       setIsManualAnalysis(true);
     }
-
+  
     try {
       if (videoRef.current?.srcObject) {
         const { response } = await generateDialog({ context: 'Starting a routine wellbeing check.' });
         await speak(response);
-
+  
         const stream = videoRef.current.srcObject as MediaStream;
         const track = stream.getVideoTracks()[0];
         const imageCapture = new ImageCapture(track);
-        const blob = await imageCapture.grabFrame();
-        const reader = new FileReader();
-        reader.readAsDataURL(blob);
-        reader.onloadend = async () => {
-          const base64data = reader.result as string;
-          const result = await analyzeWellbeing(base64data);
-          if (result) {
-            setEmotion(result.emotion);
-            setEmotionReason(result.emotionReason);
-            setPosture(result.posture);
-            setPostureReason(result.postureReason);
-            setReport(result.report);
-          }
-        };
+        const imageBitmap = await imageCapture.grabFrame();
+  
+        // Convert ImageBitmap to Blob
+        const canvas = document.createElement('canvas');
+        canvas.width = imageBitmap.width;
+        canvas.height = imageBitmap.height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(imageBitmap, 0, 0);
+          canvas.toBlob(async (blob) => {
+            if (blob) {
+              const reader = new FileReader();
+              reader.readAsDataURL(blob);
+              reader.onloadend = async () => {
+                const base64data = reader.result as string;
+                const result = await analyzeWellbeing(base64data);
+                if (result) {
+                  setEmotion(result.emotion);
+                  setEmotionReason(result.emotionReason);
+                  setPosture(result.posture);
+                  setPostureReason(result.postureReason);
+                  setReport(result.report);
+                }
+              };
+            }
+          }, 'image/jpeg');
+        }
       }
     } catch (error) {
       console.error('Analysis failed', error);
