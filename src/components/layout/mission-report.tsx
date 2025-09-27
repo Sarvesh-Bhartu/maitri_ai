@@ -17,7 +17,7 @@ const MissionReport: FC<MissionReportProps> = ({ report }) => {
       </CardHeader>
       <CardContent>
         <ScrollArea className="h-64 w-full rounded-md border p-4">
-          <pre className="whitespace-pre-wrap font-body text-sm text-justify">{report}</pre>
+          <div className="whitespace-pre-wrap font-body text-sm text-justify">{report}</div>
         </ScrollArea>
       </CardContent>
     </Card>
