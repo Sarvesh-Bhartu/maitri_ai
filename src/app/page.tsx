@@ -270,30 +270,38 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-background font-body">
       <Header />
-      <div className="container mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 space-y-8">
-          <LiveInput videoRef={videoRef} hasCameraPermission={hasCameraPermission} />
-          <ResultsPanel
-            emotion={emotion}
-            emotionReason={emotionReason}
-            posture={posture}
-            postureReason={postureReason}
-            isLoading={isManualAnalysis}
-          />
+      <div className="container mx-auto px-4 py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+          <div className="lg:col-span-2">
+            <LiveInput videoRef={videoRef} hasCameraPermission={hasCameraPermission} />
+          </div>
+          <div className="space-y-8">
+            <ControlPanel
+              isAutoAnalysis={isAutoAnalysis}
+              isManualAnalysis={isManualAnalysis}
+              isSessionStarted={isSessionStarted}
+              isAssistantSpeaking={isAssistantSpeaking}
+              onToggleAutoAnalysis={toggleAutoAnalysis}
+              onManualAnalysis={() => handleAnalysis(true)}
+              onStartSession={handleStartSession}
+              onOpenDialog={openSupportDialog}
+              onToggleAssistantAudio={() => {}}
+            />
+          </div>
         </div>
-        <div className="space-y-8">
-          <ControlPanel
-            isAutoAnalysis={isAutoAnalysis}
-            isManualAnalysis={isManualAnalysis}
-            isSessionStarted={isSessionStarted}
-            isAssistantSpeaking={isAssistantSpeaking}
-            onToggleAutoAnalysis={toggleAutoAnalysis}
-            onManualAnalysis={() => handleAnalysis(true)}
-            onStartSession={handleStartSession}
-            onOpenDialog={openSupportDialog}
-            onToggleAssistantAudio={() => {}}
-          />
-          <MissionReport report={report} />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2">
+            <ResultsPanel
+              emotion={emotion}
+              emotionReason={emotionReason}
+              posture={posture}
+              postureReason={postureReason}
+              isLoading={isManualAnalysis}
+            />
+          </div>
+          <div className="space-y-8">
+            <MissionReport report={report} />
+          </div>
         </div>
       </div>
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>

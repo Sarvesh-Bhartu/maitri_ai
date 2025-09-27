@@ -11,6 +11,15 @@ interface ResultsPanelProps {
   isLoading: boolean;
 }
 
+const emotionEmojis: { [key: string]: string } = {
+  Happy: '😊',
+  Sad: '😔',
+  Neutral: '😐',
+  Stressed: '😟',
+  Anxious: '😬',
+  Fatigued: '😴',
+};
+
 const ResultsPanel: FC<ResultsPanelProps> = ({
   emotion,
   emotionReason,
@@ -18,6 +27,8 @@ const ResultsPanel: FC<ResultsPanelProps> = ({
   postureReason,
   isLoading,
 }) => {
+  const getEmoji = (emotion: string) => emotionEmojis[emotion] || '';
+
   return (
     <Card className="shadow-lg">
       <CardHeader>
@@ -37,7 +48,7 @@ const ResultsPanel: FC<ResultsPanelProps> = ({
           ) : (
             <>
               <Badge variant={emotion === 'Neutral' || emotion === 'Happy' || emotion === 'Relaxed' ? 'default' : 'destructive'}>
-                {emotion || 'N/A'}
+                {getEmoji(emotion)} {emotion || 'N/A'}
               </Badge>
               <p className="text-sm text-muted-foreground mt-2">{emotionReason}</p>
             </>
